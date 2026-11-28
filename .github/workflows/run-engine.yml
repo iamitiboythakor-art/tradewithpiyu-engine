@@ -1,0 +1,32 @@
+# tradewithpiyu engine — runs the SMC v13 strategy on Micro Gold (MGC=F) on a
+# schedule, using GitHub Actions' free tier. No trades are ever placed.
+# Runs 3x a day (08:30, 14:30, 20:30 IST) + manually from the Actions tab.
+name: SMC v13 Engine
+
+on:
+  schedule:
+    - cron: '30 3,9,15 * * *'   # 03:30, 09:30, 15:30 UTC = 09:00, 15:00, 21:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  run-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run engine (refresh candles from Yahoo Finance, free delayed data)
+        run: python engine.py --refresh
+      - name: Commit updated signals
+        run: |
+          git config user.name "tradewithpiyu-engine"
+          git config user.email "engine@tradewithpiyu.local"
+          git add signals.json signal_log.jsonl data/
+          git diff --cached --quiet || git commit -m "Engine run: update signals"
+          git push
