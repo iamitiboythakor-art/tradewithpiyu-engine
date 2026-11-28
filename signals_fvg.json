@@ -1,0 +1,38 @@
+{
+  "atr": 13.09,
+  "backtest": {
+    "max_dd_pct": 1.27,
+    "net_profit_usd": 7763.56,
+    "note": "Only 6 trades \u2014 needs December forward validation before going live.",
+    "profit_factor": 4.897,
+    "source": "TradingView MGC1! 1H, Jan 27-Nov 28 2026",
+    "trades": 6,
+    "win_rate_pct": 66.67
+  },
+  "dataDelayMinutes": 15,
+  "direction": "SHORT",
+  "entry": 4168.6,
+  "generatedAt": "2026-11-28T17:44:45.626356+00:00",
+  "lastBarTime": "2026-11-27T18:00:00+00:00",
+  "qty": 4,
+  "riskUsd": 1047.12,
+  "rr": 2.5,
+  "signalBar": 4357,
+  "signalTime": "2026-10-07T02:00:00+00:00",
+  "sl": 4194.8,
+  "source": "Yahoo Finance chart API (free, delayed)",
+  "status": "historical",
+  "strategy": "chain3-fvg",
+  "strategyId": "chain3-fvg",
+  "strategyName": "Chain 3 v2 \u2014 FVG-only entry",
+  "strategyStatus": "candidate",
+  "symbol": "MGC=F",
+  "timeframe": "1H",
+  "tp": 4103.2,
+  "tpLadder": [
+    {
+      "rr": 2.5,
+      "tp": 4103.2
+    }
+  ]
+}

@@ -1,31 +1,44 @@
 #!/usr/bin/env python3
 """
-Strategy Lab — Auto-Engine PROTOTYPE (v13, MGC1! 1H)
+Strategy Lab — Auto-Engine (MULTI-STRATEGY, MGC1! 1H)
 =====================================================
 Watches gold price data (FREE, delayed Yahoo Finance feed) and runs
-Payal's best strategy — v13 (SMC: liquidity sweep -> BOS -> OB/FVG,
-4H EMA bias, ATR 2.0 SL, RR 2.5, ~1% risk on Micro Gold) — in Python,
-to detect setups. It writes each detected signal to signals.json
-(latest) and signal_log.jsonl (append-only history).
+Payal's registered strategies in Python to detect setups. It writes
+each detected signal to signals.json (latest, live best), signals_all.json
+(latest per strategy) and signal_log.jsonl (append-only history).
 
 *** PAPER TRADING ONLY. THIS SCRIPT NEVER PLACES TRADES, NEVER USES
     REAL MONEY, AND NEEDS NO PAID API OR CREDENTIALS. ***
 It only *detects* setups. Payal places any trade herself, by hand,
 in Paper Trading, after reading the signal.
 
+Why multi-strategy (Payal's decision, 2026-11-28)
+--------------------------------------------------
+ONE engine must hold MORE THAN 5 best profitable strategies; whenever
+ANY strategy's setup forms, it notifies. New proven strategies are
+added to the STRATEGY REGISTRY below — one dict entry, no engine
+rewrite (see README.md for a worked example).
+
+HONEST CONSTRAINT, designed around, not hidden: right now there is
+only ONE proven strategy family — the v13 chain. RR 2.5/3.0/3.5/4.0/5.0
+(v13, Chain 4 v2–v5) are the SAME entries with different TPs, NOT 5
+separate strategies. Running all 5 as separate strategies would spam
+5 notifications for one setup. So the family runs ONCE, at the current
+best RR (5.0, Chain 4 v5), and carries the other RR levels as a TP
+LADDER on the same signal (TP at 2.5R, 3R, 3.5R, 4R, 5R).
+
 Logic mirror
 ------------
-Mirrors ~/workspace/gc1-smc-strategy-v13.pine exactly (same inputs):
+Mirrors the Pine files exactly (same inputs):
   pivots ta.pivothigh/low 5/5 (confirmed 5 bars late) -> last confirmed
   pivot high/low; sweep = wick takes out last confirmed pivot and close
   comes back inside; BOS = close breaks the FROZEN pivot level within
   15 bars of the sweep (close-cross); OB = 3 bars before the BOS bar;
   FVG only when a real gap exists; entry on retracement into OB *or*
-  FVG within 15 bars of BOS, zone tolerance 0.5x ATR; 4H EMA 50/200
-  bias ON (Pine request.security lookahead_on behaviour on historical
-  bars: the 1H bar uses its containing 4H bar's final EMA); volume OFF;
-  session OFF; ATR(14) x 2.0 SL; TP = 2.5x risk; risk 1% of $100,000
-  ($1,000); qty = max(1, round(1000 / (slDist * $10))) MGC contracts.
+  FVG (or FVG-only, per strategy) within 15 bars of BOS, zone tolerance
+  0.5x ATR; 4H EMA 50/200 bias ON; volume OFF; session OFF; ATR(14) x 2.0
+  SL; TP = RR x risk (per strategy); risk 1% of $100,000 ($1,000);
+  qty = max(1, round(1000 / (slDist * $10))) MGC contracts.
 
 Known approximations vs TradingView (see README.md for the full list):
   * Data is Yahoo MGC=F (COMEX Micro Gold front-month), not
@@ -43,7 +56,7 @@ Known approximations vs TradingView (see README.md for the full list):
 Usage
 -----
   python3 engine.py [--symbol MGC=F] [--refresh] [--start YYYY-MM-DD]
-                    [--end YYYY-MM-DD] [--log-level INFO]
+                    [--end YYYY-MM-DD]
   Data is cached in data/<symbol>_1h.csv; use --refresh to re-download.
 """
 import argparse
@@ -59,38 +72,113 @@ import pandas as pd
 import requests
 
 # --------------------------------------------------------------------------
-# Config (v13 inputs — DO NOT change; these are the backtested values)
+# Shared inputs (the v13 family base — DO NOT change; backtested values)
 # --------------------------------------------------------------------------
 PIVOT_LEN = 5
 MAX_AFTER_SWEEP = 15
 MAX_AFTER_BOS = 15
-ZONE_TOL_MULT = 0.5
 ATR_LEN = 14
-ATR_MULT = 2.0
-RR_MULT = 2.5
 RISK_PCT = 1.0
 ACCT_SIZE = 100_000.0          # fixed account size for sizing (v13 used equity)
 POINT_VALUE = 10.0             # $10 per $1 move per MGC contract
 EMA_FAST_LEN = 50              # 4H EMA fast
 EMA_SLOW_LEN = 200             # 4H EMA slow
-USE_BIAS = True
 
 BASE = Path(__file__).resolve().parent
 DATA_DIR = BASE / "data"
-SIGNALS_JSON = BASE / "signals.json"
-SIGNAL_LOG = BASE / "signal_log.jsonl"
-
-# v13 TradingView backtest reference (MGC1! 1H, Jan 27-Nov 28 2026) — for
-# honest validation comparison only; the engine never tunes to match it.
-V13_REFERENCE = {
-    "sweeps": 460, "bos": 40, "armed": 40, "entries": 20,
-    "win_rate_pct": 55.0, "net_profit_usd": 15643.74,
-    "profit_factor": 2.488, "max_dd_pct": 5.57,
-}
+SIGNALS_JSON = BASE / "signals.json"          # banner: LIVE best, single object
+SIGNALS_ALL_JSON = BASE / "signals_all.json"  # latest signal per strategy
+SIGNALS_FVG_JSON = BASE / "signals_fvg.json"  # candidate file (unchanged)
+SIGNAL_LOG = BASE / "signal_log.jsonl"        # all strategies, tagged
+SIGNAL_LOG_FVG = BASE / "signal_log_fvg.jsonl"
 
 YAHOO_URL = "https://query2.finance.yahoo.com/v8/finance/chart/{symbol}"
 # Yahoo's public futures feed is delayed; 15 min is the documented delay.
 DATA_DELAY_MINUTES = 15
+
+
+# --------------------------------------------------------------------------
+# STRATEGY REGISTRY — adding a strategy = ONE dict entry here. Nothing
+# else in this file needs to change. See README.md for a worked example.
+#
+# Fields:
+#   id            short, stable key — used in signal JSON + log dedupe.
+#   name          display name (website banner / cards).
+#   pine          Pine source file this mirrors (in ~/workspace/).
+#   entry_filter  "both" (OB or FVG — v13 family) | "fvg" (FVG only) |
+#                 "ob" (OB only). This is the ONLY logic switch.
+#   rr            strategy TP = rr x risk (its own backtested RR).
+#   tp_ladder     RR levels carried on the signal for display/partial
+#                 exits. For the v13 family this is the whole RR ladder
+#                 (2.5/3.0/3.5/4.0/5.0) — one setup, one notification,
+#                 five TP levels — NOT five strategies.
+#   zone_tol_mult zone tolerance x ATR (0.5 in v13).
+#   atr_mult      ATR stop multiplier (2.0 in v13).
+#   use_bias      4H EMA 50/200 bias filter on/off.
+#   use_volume    volume filter on/off (OFF in every strategy so far;
+#                 v8 proved it hurts — keep OFF unless a new backtest
+#                 says otherwise).
+#   status        "live" = proven, in the banner + notifications.
+#                 "candidate" = promising but UNPROVEN — its signals go
+#                 to signals_fvg.json / signals_all.json ONLY, never
+#                 into signals.json (the banner), until its forward
+#                 validation passes.
+#   backtest      TradingView backtest summary, for display only. The
+#                 engine never tunes to match it.
+# --------------------------------------------------------------------------
+STRATEGIES = [
+    {
+        "id": "chain4-best",
+        "name": "Chain 4 v5 — v13 family, RR 5.0",
+        "pine": "gc1-smc-chain4-v5.pine",
+        "entry_filter": "both",
+        "rr": 5.0,
+        "tp_ladder": [2.5, 3.0, 3.5, 4.0, 5.0],
+        "zone_tol_mult": 0.5,
+        "atr_mult": 2.0,
+        "use_bias": True,
+        "use_volume": False,
+        "status": "live",
+        "backtest": {
+            "source": "TradingView MGC1! 1H, Jan 27-Nov 28 2026",
+            "trades": 17, "win_rate_pct": 47.06,
+            "net_profit_usd": 31803.35, "profit_factor": 4.072,
+            "max_dd_pct": 5.82,
+        },
+    },
+    {
+        "id": "chain3-fvg",
+        "name": "Chain 3 v2 — FVG-only entry",
+        "pine": "gc1-smc-chain3-v2.pine",
+        "entry_filter": "fvg",
+        "rr": 2.5,
+        "tp_ladder": [2.5],
+        "zone_tol_mult": 0.5,
+        "atr_mult": 2.0,
+        "use_bias": True,
+        "use_volume": False,
+        "status": "candidate",
+        "backtest": {
+            "source": "TradingView MGC1! 1H, Jan 27-Nov 28 2026",
+            "trades": 6, "win_rate_pct": 66.67,
+            "net_profit_usd": 7763.56, "profit_factor": 4.897,
+            "max_dd_pct": 1.27,
+            "note": "Only 6 trades — needs December forward validation "
+                    "before going live.",
+        },
+    },
+]
+
+# The banner (signals.json) always shows the first LIVE strategy.
+LIVE_STRATEGY_ID = next(s["id"] for s in STRATEGIES if s["status"] == "live")
+
+# Old log files used different ids for the same strategies before the
+# registry existed ("v13" for the RR-2.5 family run, "chain3v2" for the
+# FVG-only run). Dedupe normalises old ids through this map so history
+# is never re-logged under a new name. "v13" is deliberately NOT aliased
+# to "chain4-best": RR 2.5 vs RR 5.0 are different TPs, so their log
+# entries are genuinely different signals.
+ID_ALIASES = {"chain3v2": "chain3-fvg"}
 
 
 # --------------------------------------------------------------------------
@@ -217,13 +305,21 @@ def pine_round(x):
     banker's rounding, so do it by hand for positive values)."""
     return int(math.floor(x + 0.5)) if x >= 0 else -int(math.floor(-x + 0.5))
 
+# --------------------------------------------------------------------------
+# Strategy runner — one function for every registry entry. The ONLY logic
+# switch between strategies is cfg["entry_filter"] ("both" | "fvg" |
+# "ob") plus cfg["rr"] / cfg["zone_tol_mult"] / cfg["atr_mult"] /
+# cfg["use_bias"] / cfg["use_volume"]. Mirrors the Pine files bar by bar.
+# --------------------------------------------------------------------------
+def run_strategy(df, ema_fast_4h, ema_slow_4h, cfg):
+    """Run one registry strategy over 1H bars. Returns (signals, trades, diag)."""
+    rr_mult = cfg["rr"]
+    zone_tol_mult = cfg["zone_tol_mult"]
+    atr_mult = cfg["atr_mult"]
+    use_bias = cfg["use_bias"]
+    use_volume = cfg["use_volume"]
+    entry_filter = cfg["entry_filter"]
 
-# --------------------------------------------------------------------------
-# v13 strategy engine — mirrors gc1-smc-strategy-v13.pine, bar by bar
-# --------------------------------------------------------------------------
-def run_v13(df, ema_fast_4h, ema_slow_4h):
-    """Run the v13 logic over 1H bars. Returns (signals, trades, diag)."""
-    opens = df["open"].tolist()
     highs = df["high"].tolist()
     lows = df["low"].tolist()
     closes = df["close"].tolist()
@@ -252,7 +348,7 @@ def run_v13(df, ema_fast_4h, ema_slow_4h):
 
     diag = {"sweeps_l": 0, "sweeps_s": 0, "bos": 0, "armed": 0,
             "zone_bars": 0, "bias_blocked": 0, "vol_blocked": 0,
-            "entries": 0}
+            "ob_only": 0, "entries": 0}
     signals = []
     trades = []
     position = None  # mirrors strategy.position_size != 0
@@ -267,7 +363,7 @@ def run_v13(df, ema_fast_4h, ema_slow_4h):
         atr_val = atr[i]
         if atr_val is None:
             continue
-        zone_tol = atr_val * ZONE_TOL_MULT
+        zone_tol = atr_val * zone_tol_mult
 
         # 2. Sweep vs the last CONFIRMED pivot (wick out, close back in).
         sweep_low = (last_pl is not None and lows[i] < last_pl
@@ -329,26 +425,33 @@ def run_v13(df, ema_fast_4h, ema_slow_4h):
         if armed_short and bos_bar is not None and i - bos_bar > MAX_AFTER_BOS:
             armed_short = False
 
-        # 6. Entry zone: retracement into OB *or* FVG.
+        # 6. Entry zone: retracement into OB/FVG — the ONE logic switch.
         in_ob_long = (ob_top_l is not None and lows[i] <= ob_top_l + zone_tol
                       and closes[i] > ob_bot_l - zone_tol)
         in_fvg_long = (fvg_top_l is not None and lows[i] <= fvg_top_l + zone_tol
                        and closes[i] > fvg_bot_l - zone_tol)
-        in_zone_long = in_ob_long or in_fvg_long
         in_ob_short = (ob_top_s is not None and highs[i] >= ob_bot_s - zone_tol
                        and closes[i] < ob_top_s + zone_tol)
         in_fvg_short = (fvg_top_s is not None
                         and highs[i] >= fvg_bot_s - zone_tol
                         and closes[i] < fvg_top_s + zone_tol)
-        in_zone_short = in_ob_short or in_fvg_short
+        if entry_filter == "fvg":        # Chain 3 v2: FVG ONLY, OB ignored
+            in_zone_long = in_fvg_long
+            in_zone_short = in_fvg_short
+        elif entry_filter == "ob":       # OB ONLY, FVG ignored
+            in_zone_long = in_ob_long
+            in_zone_short = in_ob_short
+        else:                            # "both": v13 family
+            in_zone_long = in_ob_long or in_fvg_long
+            in_zone_short = in_ob_short or in_fvg_short
 
         # 4H bias for this 1H bar (None until 200 4H closes exist).
         bias_long = bias_short = None
         if ema_fast_4h[i] is not None and ema_slow_4h[i] is not None:
             bias_long = ema_fast_4h[i] > ema_slow_4h[i]
             bias_short = ema_fast_4h[i] < ema_slow_4h[i]
-        bias_ok_long = (not USE_BIAS) or bool(bias_long)
-        bias_ok_short = (not USE_BIAS) or bool(bias_short)
+        bias_ok_long = (not use_bias) or bool(bias_long)
+        bias_ok_short = (not use_bias) or bool(bias_short)
 
         # 7. Diagnostics (same counters as the Pine table).
         zone_long = armed_long and in_zone_long
@@ -360,14 +463,21 @@ def run_v13(df, ema_fast_4h, ema_slow_4h):
         if zone_short and not bias_ok_short:
             diag["bias_blocked"] += 1
         vol_ok_raw = (sma_vol[i] is not None and vols[i] > sma_vol[i] * 1.0)
+        vol_ok = (not use_volume) or vol_ok_raw
         if zone_long and bias_ok_long and not vol_ok_raw:
             diag["vol_blocked"] += 1
         if zone_short and bias_ok_short and not vol_ok_raw:
             diag["vol_blocked"] += 1
+        if armed_long and in_ob_long and not in_fvg_long:
+            diag["ob_only"] += 1
+        if armed_short and in_ob_short and not in_fvg_short:
+            diag["ob_only"] += 1
 
         # 8. Exit the open position first (SL/TP on bar high/low, only on
         #    bars after the entry bar — the Pine `bar_index > entryBar`
         #    guard). If both hit in one bar, the SL is counted (conservative).
+        #    The simulated exit uses the strategy's OWN RR tp; the
+        #    tp_ladder is display-only.
         if position is not None and i > position["entry_bar"]:
             if position["direction"] == "LONG":
                 hit_sl = lows[i] <= position["sl"]
@@ -388,31 +498,44 @@ def run_v13(df, ema_fast_4h, ema_slow_4h):
 
         # 9. Signal: armed + bias + in-zone, and flat (position_size == 0).
         long_sig = armed_long and bias_ok_long and in_zone_long \
-            and position is None
+            and vol_ok and position is None
         short_sig = armed_short and bias_ok_short and in_zone_short \
-            and position is None
+            and vol_ok and position is None
         if long_sig or short_sig:
             diag["entries"] += 1
             direction = "LONG" if long_sig else "SHORT"
             entry = closes[i]
-            sl_dist = atr_val * ATR_MULT
+            sl_dist = atr_val * atr_mult
             sl = entry - sl_dist if long_sig else entry + sl_dist
-            tp = entry + sl_dist * RR_MULT if long_sig \
-                else entry - sl_dist * RR_MULT
+            tp = entry + sl_dist * rr_mult if long_sig \
+                else entry - sl_dist * rr_mult
             qty_raw = (ACCT_SIZE * RISK_PCT / 100.0) / (sl_dist * POINT_VALUE)
             qty = max(1, pine_round(qty_raw))
             risk_usd = qty * sl_dist * POINT_VALUE
+            # TP ladder: same entry/SL, TP at each ladder RR level.
+            tp_ladder = [
+                {"rr": r,
+                 "tp": round(entry + sl_dist * r, 1) if long_sig
+                       else round(entry - sl_dist * r, 1)}
+                for r in cfg["tp_ladder"]
+            ]
             sig = {
-                "strategy": "v13",
+                "strategy": cfg["id"],          # legacy key (old: "v13")
+                "strategyId": cfg["id"],
+                "strategyName": cfg["name"],
+                "strategyStatus": cfg["status"],
+                "rr": rr_mult,
                 "direction": direction,
                 "entry": round(entry, 1),
                 "sl": round(sl, 1),
                 "tp": round(tp, 1),
+                "tpLadder": tp_ladder,
                 "qty": qty,
                 "riskUsd": round(risk_usd, 2),
                 "atr": round(atr_val, 2),
                 "signalTime": times[i].isoformat(),
                 "signalBar": i,
+                "backtest": dict(cfg["backtest"]),
             }
             signals.append(sig)
             position = {"direction": direction, "entry": entry,
@@ -455,23 +578,59 @@ def build_4h_bias(df):
 
 
 # --------------------------------------------------------------------------
+# Validation stats (simulated trades — no commission/slippage)
+# --------------------------------------------------------------------------
+def simulate_stats(trades):
+    closed = list(trades)
+    wins = [t for t in closed if t["won"]]
+    gross_win = sum(t["pnl_usd"] for t in wins)
+    gross_loss = -sum(t["pnl_usd"] for t in closed if not t["won"])
+    net = gross_win - gross_loss
+    pf = (gross_win / gross_loss) if gross_loss > 0 else float("inf")
+    win_rate = (len(wins) / len(closed) * 100.0) if closed else 0.0
+    equity = [100000.0]
+    for t in closed:
+        equity.append(equity[-1] + t["pnl_usd"])
+    peak, max_dd = equity[0], 0.0
+    for e in equity:
+        peak = max(peak, e)
+        max_dd = max(max_dd, (peak - e) / peak * 100.0)
+    return {"closed": len(closed), "wins": len(wins), "win_rate": win_rate,
+            "net": net, "gross_win": gross_win, "gross_loss": gross_loss,
+            "pf": pf, "max_dd": max_dd}
+
+
+def position_open(trades, signals):
+    """True if the last signal has no matching closed trade yet."""
+    if not signals:
+        return False
+    last = signals[-1]
+    return not any(t["entry_time"] == last["signalTime"] for t in trades)
+
+
+# --------------------------------------------------------------------------
 # Output
 # --------------------------------------------------------------------------
-def append_to_log(signals, symbol):
-    """Append genuinely new signals to signal_log.jsonl (dedupe on
-    signalTime + direction so re-runs don't duplicate history)."""
+def append_to_log(signals, symbol, log_path):
+    """Append genuinely new signals to a .jsonl log. Dedupe is scoped to
+    (strategyId, signalTime, direction) so re-runs don't duplicate
+    history AND different strategies may log the same bar. Old log
+    entries (pre-registry, key "strategy": "v13") are read through the
+    same key, so the old v13 history is never re-logged."""
     seen = set()
-    if SIGNAL_LOG.exists():
-        for line in SIGNAL_LOG.read_text().splitlines():
+    if log_path.exists():
+        for line in log_path.read_text().splitlines():
             try:
                 old = json.loads(line)
-                seen.add((old["signalTime"], old["direction"]))
+                old_id = old.get("strategyId") or old.get("strategy")
+                seen.add((ID_ALIASES.get(old_id, old_id),
+                          old["signalTime"], old["direction"]))
             except (json.JSONDecodeError, KeyError):
                 continue
     new = 0
-    with SIGNAL_LOG.open("a") as fh:
+    with log_path.open("a") as fh:
         for sig in signals:
-            key = (sig["signalTime"], sig["direction"])
+            key = (sig["strategyId"], sig["signalTime"], sig["direction"])
             if key in seen:
                 continue
             fh.write(json.dumps({**sig, "symbol": symbol,
@@ -481,9 +640,66 @@ def append_to_log(signals, symbol):
     return new
 
 
+def enrich_latest(sig, symbol, last_bar_time):
+    """Add banner fields to a strategy's latest signal (status, source,
+    last bar, generation time). Keeps every old signals.json key."""
+    latest = dict(sig)
+    sig_time = pd.Timestamp(latest["signalTime"])
+    age_days = (last_bar_time - sig_time).total_seconds() / 86400.0
+    latest["status"] = "fresh" if age_days <= 5 else "historical"
+    latest["symbol"] = symbol
+    latest["timeframe"] = "1H"
+    latest["source"] = "Yahoo Finance chart API (free, delayed)"
+    latest["dataDelayMinutes"] = DATA_DELAY_MINUTES
+    latest["lastBarTime"] = last_bar_time.isoformat()
+    latest["generatedAt"] = datetime.now(timezone.utc).isoformat()
+    return latest
+
+
+def print_strategy_report(cfg, signals, trades, diag):
+    """Diagnostics + simulated trades for one strategy (mirror of the
+    Pine table, with that strategy's own backtest as reference)."""
+    ref = cfg["backtest"]
+    stats = simulate_stats(trades)
+    pf = stats["pf"]
+    print(f"\n========== {cfg['name']} ({cfg['id']}) — "
+          f"status: {cfg['status']} =====")
+    print(f"Sweeps (L/S): {diag['sweeps_l'] + diag['sweeps_s']} "
+          f"({diag['sweeps_l']} / {diag['sweeps_s']})   "
+          f"[Pine ref: {ref.get('sweeps', 'n/a')}]")
+    print(f"BOS total:    {diag['bos']}")
+    print(f"Armed:        {diag['armed']}")
+    print(f"In-zone bars: {diag['zone_bars']}")
+    print(f"Blocked bias: {diag['bias_blocked']}")
+    print(f"Blocked vol:  {diag['vol_blocked']} (info only, filter OFF)")
+    print(f"OB-only bars: {diag['ob_only']}")
+    print(f"Entries:      {diag['entries']}   "
+          f"[Pine ref: {ref['trades']}]")
+    print("---------- simulated trades (no commission/slippage) ----------")
+    print(f"Closed trades: {stats['closed']}  |  Wins: {stats['wins']}  |  "
+          f"Win rate: {stats['win_rate']:.2f}%   "
+          f"[Pine ref: {ref['trades']} / {ref['win_rate_pct']:.2f}%]")
+    print(f"Net PnL: ${stats['net']:,.2f}  |  "
+          f"Gross win ${stats['gross_win']:,.2f}  |  "
+          f"Gross loss ${stats['gross_loss']:,.2f}")
+    print(f"Profit factor: {pf if pf != float('inf') else 'inf'}   "
+          f"[Pine ref: {ref['profit_factor']}]")
+    print(f"Max drawdown: {stats['max_dd']:.2f}%   "
+          f"[Pine ref: {ref['max_dd_pct']}%]")
+    print(f"Open position at end: "
+          f"{signals[-1]['direction'] if position_open(trades, signals) and signals else 'none'}")
+    print("---------- signals ----------")
+    for sig in signals:
+        ladder = " | ".join(f"{t['rr']}R:{t['tp']}" for t in sig["tpLadder"])
+        print(f"{sig['signalTime']}  {sig['direction']:5s}  entry "
+              f"{sig['entry']}  SL {sig['sl']}  TP {sig['tp']}  "
+              f"qty {sig['qty']}  risk ${sig['riskUsd']:.0f}  "
+              f"ladder [{ladder}]")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Strategy Lab auto-engine "
-                                 "prototype — v13 on MGC1! 1H (paper only)")
+                                 "— multi-strategy on MGC1! 1H (paper only)")
     ap.add_argument("--symbol", default="MGC=F",
                     help="Yahoo symbol (default MGC=F, Micro Gold COMEX)")
     ap.add_argument("--start", default="2026-01-01")
@@ -500,86 +716,62 @@ def main():
           f"{df['time'].iloc[0]} .. {df['time'].iloc[-1]} (UTC)")
 
     ema_fast_4h, ema_slow_4h = build_4h_bias(df)
-    signals, trades, diag = run_v13(df, ema_fast_4h, ema_slow_4h)
-
-    # --- validation: simulated trade outcomes (no commission/slippage) ---
-    closed = [t for t in trades]
-    wins = [t for t in closed if t["won"]]
-    gross_win = sum(t["pnl_usd"] for t in wins)
-    gross_loss = -sum(t["pnl_usd"] for t in closed if not t["won"])
-    net = gross_win - gross_loss
-    pf = (gross_win / gross_loss) if gross_loss > 0 else float("inf")
-    win_rate = (len(wins) / len(closed) * 100.0) if closed else 0.0
-    equity = [100000.0]
-    for t in closed:
-        equity.append(equity[-1] + t["pnl_usd"])
-    peak, max_dd = equity[0], 0.0
-    for e in equity:
-        peak = max(peak, e)
-        max_dd = max(max_dd, (peak - e) / peak * 100.0)
-
-    print("\n========== v13 ENGINE — DIAGNOSTICS (mirror of Pine table) =====")
-    print(f"Sweeps (L/S): {diag['sweeps_l'] + diag['sweeps_s']} "
-          f"({diag['sweeps_l']} / {diag['sweeps_s']})   [v13 ref: 460]")
-    print(f"BOS total:    {diag['bos']}   [v13 ref: 40]")
-    print(f"Armed:        {diag['armed']}   [v13 ref: 40]")
-    print(f"In-zone bars: {diag['zone_bars']}   [v13 ref: 315]")
-    print(f"Blocked bias: {diag['bias_blocked']}   [v13 ref: 269]")
-    print(f"Blocked vol:  {diag['vol_blocked']} (info only, filter OFF)"
-          f"   [v13 ref: 17]")
-    print(f"Entries:      {diag['entries']}   [v13 ref: 20]")
-    print("---------- simulated trades (no commission/slippage) ----------")
-    print(f"Closed trades: {len(closed)}  |  Wins: {len(wins)}  |  "
-          f"Win rate: {win_rate:.2f}%   [v13 ref: 20 / 55.00%]")
-    print(f"Net PnL: ${net:,.2f}  |  Gross win ${gross_win:,.2f}  |  "
-          f"Gross loss ${gross_loss:,.2f}")
-    print(f"Profit factor: {pf if pf != float('inf') else 'inf'}   "
-          f"[v13 ref: 2.488]")
-    print(f"Max drawdown: {max_dd:.2f}%   [v13 ref: 5.57%]")
-    open_pos = position_open(trades, signals)
-    print(f"Open position at end: "
-          f"{signals[-1]['direction'] if open_pos and signals else 'none'}")
-
-    print("\n========== SIGNALS ============================================")
-    for sig in signals:
-        print(f"{sig['signalTime']}  {sig['direction']:5s}  entry "
-              f"{sig['entry']}  SL {sig['sl']}  TP {sig['tp']}  "
-              f"qty {sig['qty']}  risk ${sig['riskUsd']:.0f}")
-
-    # --- latest signal -> signals.json ---
     last_bar_time = df["time"].iloc[-1]
-    latest = None
-    if signals:
-        latest = dict(signals[-1])
-        sig_time = pd.Timestamp(latest["signalTime"])
-        age_days = (last_bar_time - sig_time).total_seconds() / 86400.0
-        latest["status"] = "fresh" if age_days <= 5 else "historical"
-        latest["symbol"] = args.symbol
-        latest["timeframe"] = "1H"
-        latest["source"] = "Yahoo Finance chart API (free, delayed)"
-        latest["dataDelayMinutes"] = DATA_DELAY_MINUTES
-        latest["lastBarTime"] = last_bar_time.isoformat()
-        latest["generatedAt"] = datetime.now(timezone.utc).isoformat()
-        SIGNALS_JSON.write_text(json.dumps(latest, indent=2, sort_keys=True))
-        print(f"\n[output] latest signal -> {SIGNALS_JSON} "
-              f"({latest['status']}, {latest['direction']} "
-              f"{latest['entry']})")
-    else:
-        print("\n[output] no signals found — signals.json not written")
 
-    added = append_to_log(signals, args.symbol)
-    print(f"[output] signal log {SIGNAL_LOG}: +{added} new, "
-          f"{len(signals)} total in this run")
+    # --- run every registered strategy on the SAME data ---
+    latest_by_id = {}
+    all_signals = []
+    for cfg in STRATEGIES:
+        signals, trades, diag = run_strategy(df, ema_fast_4h, ema_slow_4h, cfg)
+        print_strategy_report(cfg, signals, trades, diag)
+        all_signals.extend(signals)
+        if signals:
+            latest_by_id[cfg["id"]] = enrich_latest(
+                signals[-1], args.symbol, last_bar_time)
+
+    if not latest_by_id:
+        print("\n[output] no signals found in any strategy — nothing written")
+        sys.exit(0)
+
+    # --- signals.json: SINGLE object, LIVE best strategy only (banner) ---
+    # Backward-compatible: same single-object format as the old v13
+    # engine, every old key present, plus strategyId / tpLadder / backtest.
+    live_latest = latest_by_id.get(LIVE_STRATEGY_ID)
+    if live_latest is not None:
+        SIGNALS_JSON.write_text(json.dumps(live_latest, indent=2,
+                                           sort_keys=True))
+        print(f"\n[output] signals.json <- {LIVE_STRATEGY_ID} "
+              f"({live_latest['status']}, {live_latest['direction']} "
+              f"{live_latest['entry']}) — banner format unchanged")
+
+    # --- signals_all.json: latest signal of EVERY strategy (live + candidate) ---
+    all_latest = [latest_by_id[cfg["id"]] for cfg in STRATEGIES
+                  if cfg["id"] in latest_by_id]
+    SIGNALS_ALL_JSON.write_text(json.dumps(all_latest, indent=2,
+                                           sort_keys=True))
+    print(f"[output] signals_all.json <- {len(all_latest)} strategies: "
+          + ", ".join(f"{s['strategyId']} ({s['strategyStatus']}, "
+                      f"{s['direction']} {s['entry']})" for s in all_latest))
+
+    # --- signals_fvg.json: candidate file, unchanged shape (FVG only) ---
+    fvg_latest = latest_by_id.get("chain3-fvg")
+    if fvg_latest is not None:
+        SIGNALS_FVG_JSON.write_text(json.dumps(fvg_latest, indent=2,
+                                               sort_keys=True))
+        print(f"[output] signals_fvg.json <- chain3-fvg "
+              f"({fvg_latest['status']}, {fvg_latest['direction']} "
+              f"{fvg_latest['entry']}) — candidate only, never the banner")
+
+    # --- logs: main log (all strategies, tagged) + FVG log (candidate) ---
+    added = append_to_log(all_signals, args.symbol, SIGNAL_LOG)
+    print(f"[output] signal_log.jsonl: +{added} new, "
+          f"{len(all_signals)} signals in this run")
+    fvg_signals = [s for s in all_signals if s["strategyId"] == "chain3-fvg"]
+    added_fvg = append_to_log(fvg_signals, args.symbol, SIGNAL_LOG_FVG)
+    print(f"[output] signal_log_fvg.jsonl: +{added_fvg} new, "
+          f"{len(fvg_signals)} FVG signals in this run")
     print("\nDone. This engine NEVER trades — signals are for paper "
           "trading only.")
-
-
-def position_open(trades, signals):
-    """True if the last signal has no matching closed trade yet."""
-    if not signals:
-        return False
-    last = signals[-1]
-    return not any(t["entry_time"] == last["signalTime"] for t in trades)
 
 
 if __name__ == "__main__":

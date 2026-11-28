@@ -1,19 +1,53 @@
 {
   "atr": 16.92,
+  "backtest": {
+    "max_dd_pct": 5.82,
+    "net_profit_usd": 31803.35,
+    "profit_factor": 4.072,
+    "source": "TradingView MGC1! 1H, Jan 27-Nov 28 2026",
+    "trades": 17,
+    "win_rate_pct": 47.06
+  },
   "dataDelayMinutes": 15,
   "direction": "SHORT",
   "entry": 3816.5,
-  "generatedAt": "2026-11-28T16:14:02.902582+00:00",
+  "generatedAt": "2026-11-28T17:44:45.585873+00:00",
   "lastBarTime": "2026-11-27T18:00:00+00:00",
   "qty": 3,
   "riskUsd": 1015.36,
+  "rr": 5.0,
   "signalBar": 5045,
   "signalTime": "2026-11-18T00:00:00+00:00",
   "sl": 3850.3,
   "source": "Yahoo Finance chart API (free, delayed)",
   "status": "historical",
-  "strategy": "v13",
+  "strategy": "chain4-best",
+  "strategyId": "chain4-best",
+  "strategyName": "Chain 4 v5 \u2014 v13 family, RR 5.0",
+  "strategyStatus": "live",
   "symbol": "MGC=F",
   "timeframe": "1H",
-  "tp": 3731.9
+  "tp": 3647.3,
+  "tpLadder": [
+    {
+      "rr": 2.5,
+      "tp": 3731.9
+    },
+    {
+      "rr": 3.0,
+      "tp": 3715.0
+    },
+    {
+      "rr": 3.5,
+      "tp": 3698.0
+    },
+    {
+      "rr": 4.0,
+      "tp": 3681.1
+    },
+    {
+      "rr": 5.0,
+      "tp": 3647.3
+    }
+  ]
 }
