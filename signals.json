@@ -1,0 +1,19 @@
+{
+  "atr": 16.92,
+  "dataDelayMinutes": 15,
+  "direction": "SHORT",
+  "entry": 3816.5,
+  "generatedAt": "2026-11-28T12:55:26.232671+00:00",
+  "lastBarTime": "2026-11-27T18:00:00+00:00",
+  "qty": 3,
+  "riskUsd": 1015.36,
+  "signalBar": 5045,
+  "signalTime": "2026-11-18T00:00:00+00:00",
+  "sl": 3850.3,
+  "source": "Yahoo Finance chart API (free, delayed)",
+  "status": "historical",
+  "strategy": "v13",
+  "symbol": "MGC=F",
+  "timeframe": "1H",
+  "tp": 3731.9
+}
