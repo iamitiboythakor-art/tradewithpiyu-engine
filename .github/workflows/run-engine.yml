@@ -27,6 +27,6 @@ jobs:
         run: |
           git config user.name "tradewithpiyu-engine"
           git config user.email "engine@tradewithpiyu.local"
-          git add signals.json signal_log.jsonl data/
+          git add signals.json signals_all.json signal_log.jsonl data/
           git diff --cached --quiet || git commit -m "Engine run: update signals"
           git push
