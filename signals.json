@@ -10,15 +10,15 @@
   },
   "dataDelayMinutes": 15,
   "direction": "SHORT",
-  "entry": 3816.8,
-  "generatedAt": "2026-12-09T04:58:00.105162+00:00",
+  "entry": 3816.5,
+  "generatedAt": "2026-12-09T11:09:37.016785+00:00",
   "lastBarTime": "2026-12-08T23:00:00+00:00",
   "qty": 3,
-  "riskUsd": 1015.19,
+  "riskUsd": 1015.36,
   "rr": 5.0,
-  "signalBar": 4985,
+  "signalBar": 5045,
   "signalTime": "2026-11-18T00:00:00+00:00",
-  "sl": 3850.6,
+  "sl": 3850.3,
   "source": "Yahoo Finance chart API (free, delayed)",
   "status": "historical",
   "strategy": "chain4-best",
@@ -27,27 +27,27 @@
   "strategyStatus": "live",
   "symbol": "MGC=F",
   "timeframe": "1H",
-  "tp": 3647.6,
+  "tp": 3647.3,
   "tpLadder": [
     {
       "rr": 2.5,
-      "tp": 3732.2
+      "tp": 3731.9
     },
     {
       "rr": 3.0,
-      "tp": 3715.3
+      "tp": 3715.0
     },
     {
       "rr": 3.5,
-      "tp": 3698.4
+      "tp": 3698.0
     },
     {
       "rr": 4.0,
-      "tp": 3681.4
+      "tp": 3681.1
     },
     {
       "rr": 5.0,
-      "tp": 3647.6
+      "tp": 3647.3
     }
   ]
 }
