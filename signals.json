@@ -1,5 +1,5 @@
 {
-  "atr": 17.86,
+  "atr": 15.18,
   "backtest": {
     "max_dd_pct": 5.82,
     "net_profit_usd": 31803.35,
@@ -10,15 +10,15 @@
   },
   "dataDelayMinutes": 15,
   "direction": "SHORT",
-  "entry": 3701.9,
-  "generatedAt": "2026-12-17T19:50:20.663570+00:00",
-  "lastBarTime": "2026-12-16T23:00:00+00:00",
+  "entry": 3686.9,
+  "generatedAt": "2026-12-18T09:54:13.152583+00:00",
+  "lastBarTime": "2026-12-17T23:00:00+00:00",
   "qty": 3,
-  "riskUsd": 1071.86,
+  "riskUsd": 910.76,
   "rr": 5.0,
-  "signalBar": 5374,
-  "signalTime": "2026-12-14T10:00:00+00:00",
-  "sl": 3737.6,
+  "signalBar": 5507,
+  "signalTime": "2026-12-17T14:00:00+00:00",
+  "sl": 3717.3,
   "source": "Yahoo Finance chart API (free, delayed)",
   "status": "fresh",
   "strategy": "chain4-best",
@@ -27,27 +27,27 @@
   "strategyStatus": "live",
   "symbol": "MGC=F",
   "timeframe": "1H",
-  "tp": 3523.3,
+  "tp": 3535.1,
   "tpLadder": [
     {
       "rr": 2.5,
-      "tp": 3612.6
+      "tp": 3611.0
     },
     {
       "rr": 3.0,
-      "tp": 3594.7
+      "tp": 3595.8
     },
     {
       "rr": 3.5,
-      "tp": 3576.9
+      "tp": 3580.6
     },
     {
       "rr": 4.0,
-      "tp": 3559.0
+      "tp": 3565.5
     },
     {
       "rr": 5.0,
-      "tp": 3523.3
+      "tp": 3535.1
     }
   ]
 }
