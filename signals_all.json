@@ -1,6 +1,6 @@
 [
   {
-    "atr": 15.21,
+    "atr": 15.18,
     "backtest": {
       "max_dd_pct": 5.82,
       "net_profit_usd": 31803.35,
@@ -12,12 +12,12 @@
     "dataDelayMinutes": 15,
     "direction": "SHORT",
     "entry": 3686.9,
-    "generatedAt": "2026-12-19T15:06:58.166743+00:00",
+    "generatedAt": "2026-12-19T19:11:54.188723+00:00",
     "lastBarTime": "2026-12-18T21:00:00+00:00",
     "qty": 3,
-    "riskUsd": 912.56,
+    "riskUsd": 910.76,
     "rr": 5.0,
-    "signalBar": 5447,
+    "signalBar": 5507,
     "signalTime": "2026-12-17T14:00:00+00:00",
     "sl": 3717.3,
     "source": "Yahoo Finance chart API (free, delayed)",
@@ -28,32 +28,32 @@
     "strategyStatus": "live",
     "symbol": "MGC=F",
     "timeframe": "1H",
-    "tp": 3534.8,
+    "tp": 3535.1,
     "tpLadder": [
       {
         "rr": 2.5,
-        "tp": 3610.9
+        "tp": 3611.0
       },
       {
         "rr": 3.0,
-        "tp": 3595.6
+        "tp": 3595.8
       },
       {
         "rr": 3.5,
-        "tp": 3580.4
+        "tp": 3580.6
       },
       {
         "rr": 4.0,
-        "tp": 3565.2
+        "tp": 3565.5
       },
       {
         "rr": 5.0,
-        "tp": 3534.8
+        "tp": 3535.1
       }
     ]
   },
   {
-    "atr": 13.11,
+    "atr": 13.09,
     "backtest": {
       "max_dd_pct": 1.27,
       "net_profit_usd": 7763.56,
@@ -65,15 +65,15 @@
     },
     "dataDelayMinutes": 15,
     "direction": "SHORT",
-    "entry": 4168.9,
-    "generatedAt": "2026-12-19T15:06:58.177788+00:00",
+    "entry": 4168.6,
+    "generatedAt": "2026-12-19T19:11:54.204140+00:00",
     "lastBarTime": "2026-12-18T21:00:00+00:00",
     "qty": 4,
-    "riskUsd": 1048.69,
+    "riskUsd": 1047.12,
     "rr": 2.5,
-    "signalBar": 4297,
+    "signalBar": 4357,
     "signalTime": "2026-10-07T02:00:00+00:00",
-    "sl": 4195.1,
+    "sl": 4194.8,
     "source": "Yahoo Finance chart API (free, delayed)",
     "status": "historical",
     "strategy": "chain3-fvg",
@@ -82,11 +82,11 @@
     "strategyStatus": "candidate",
     "symbol": "MGC=F",
     "timeframe": "1H",
-    "tp": 4103.4,
+    "tp": 4103.2,
     "tpLadder": [
       {
         "rr": 2.5,
-        "tp": 4103.4
+        "tp": 4103.2
       }
     ]
   }
