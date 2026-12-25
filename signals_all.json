@@ -12,12 +12,12 @@
     "dataDelayMinutes": 15,
     "direction": "SHORT",
     "entry": 3591.5,
-    "generatedAt": "2026-12-25T10:53:30.904695+00:00",
+    "generatedAt": "2026-12-25T20:43:39.862618+00:00",
     "lastBarTime": "2026-12-24T18:00:00+00:00",
     "qty": 4,
-    "riskUsd": 1110.66,
+    "riskUsd": 1110.63,
     "rr": 5.0,
-    "signalBar": 5538,
+    "signalBar": 5598,
     "signalTime": "2026-12-23T13:00:00+00:00",
     "sl": 3619.3,
     "source": "Yahoo Finance chart API (free, delayed)",
@@ -53,7 +53,7 @@
     ]
   },
   {
-    "atr": 13.11,
+    "atr": 13.09,
     "backtest": {
       "max_dd_pct": 1.27,
       "net_profit_usd": 7763.56,
@@ -65,15 +65,15 @@
     },
     "dataDelayMinutes": 15,
     "direction": "SHORT",
-    "entry": 4168.9,
-    "generatedAt": "2026-12-25T10:53:30.918716+00:00",
+    "entry": 4168.6,
+    "generatedAt": "2026-12-25T20:43:39.872260+00:00",
     "lastBarTime": "2026-12-24T18:00:00+00:00",
     "qty": 4,
-    "riskUsd": 1048.69,
+    "riskUsd": 1047.12,
     "rr": 2.5,
-    "signalBar": 4297,
+    "signalBar": 4357,
     "signalTime": "2026-10-07T02:00:00+00:00",
-    "sl": 4195.1,
+    "sl": 4194.8,
     "source": "Yahoo Finance chart API (free, delayed)",
     "status": "historical",
     "strategy": "chain3-fvg",
@@ -82,11 +82,11 @@
     "strategyStatus": "candidate",
     "symbol": "MGC=F",
     "timeframe": "1H",
-    "tp": 4103.4,
+    "tp": 4103.2,
     "tpLadder": [
       {
         "rr": 2.5,
-        "tp": 4103.4
+        "tp": 4103.2
       }
     ]
   }
